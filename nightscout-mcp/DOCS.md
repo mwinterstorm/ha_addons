@@ -1,5 +1,177 @@
 # Install Nightscout MCP and connect ChatGPT
 
+## Log food and drink from Home Assistant
+
+This optional Home Assistant setup records food and drink as a Nightscout
+`Note` treatment. It is separate from this MCP add-on: the MCP remains
+read-only. The REST command needs a Nightscout treatments URL that is authorized
+to create treatments. Store the complete URL in Home Assistant's
+`secrets.yaml` as `nightscout_treatments_url`; do not put a write credential in
+the dashboard YAML or share it. Use your Nightscout instance's treatment API
+endpoint and write credential.
+
+Create these helpers in **Settings → Devices & services → Helpers** (or define
+them in YAML):
+
+- Text: `food_description` and `food_notes`.
+- Dropdown: `food_type` with options `Breakfast`, `Lunch`, `Dinner`, `Snack`,
+  and `Other` (make `Other` the initial option).
+- Dropdown: `alcohol_type` with options `None` and the drink types you use
+  (make `None` the initial option).
+- Number: `alcohol_volume` in mL and `alcohol_abv` in percent; set both initial
+  values to `0`.
+
+Add the following under `rest_command:` in `configuration.yaml` (or the
+included REST commands file):
+
+```yaml
+rest_command:
+  nightscout_log_food:
+    url: !secret nightscout_treatments_url
+    method: POST
+    headers:
+      Content-Type: "application/json"
+    payload: >-
+      {{
+        {
+          "eventType": "Note",
+          "created_at": now().isoformat(),
+          "notes":
+            "FOODLOG"
+            ~ " | description:" ~ states('input_text.food_description')
+            ~ " | meal:" ~ states('input_select.food_type')
+            ~ " | alcohol:" ~ states('input_select.alcohol_type')
+            ~ (
+                " | volume_ml:" ~ (states('input_number.alcohol_volume') | int(0))
+                ~ " | abv:" ~ (states('input_number.alcohol_abv') | float(0))
+                if states('input_select.alcohol_type') != 'None'
+                else ""
+              )
+            ~ " | notes:" ~ states('input_text.food_notes')
+        } | to_json
+      }}
+```
+
+Add this script under `script:` in `configuration.yaml` (or the included
+scripts file). If using `scripts.yaml`, omit the outer `script:` key and keep
+the `log_food_to_nightscout:` key:
+
+```yaml
+script:
+  log_food_to_nightscout:
+    alias: Log food to Nightscout
+    icon: mdi:food-apple
+    sequence:
+      - action: rest_command.nightscout_log_food
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.food_description
+        data:
+          value: ''
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.food_type
+        data:
+          option: Other
+      - action: input_select.select_option
+        target:
+          entity_id: input_select.alcohol_type
+        data:
+          option: None
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.alcohol_volume
+        data:
+          value: 0
+      - action: input_number.set_value
+        target:
+          entity_id: input_number.alcohol_abv
+        data:
+          value: 0
+      - action: input_text.set_value
+        target:
+          entity_id: input_text.food_notes
+        data:
+          value: ''
+```
+
+Add this Lovelace card to a dashboard using **Edit dashboard → Add card →
+Manual**:
+
+```yaml
+type: vertical-stack
+cards:
+  - type: markdown
+    content: |
+      ## 🍽️ Food & Drink Log
+      Add context for your Nightscout data.
+  - type: entities
+    entities:
+      - entity: input_text.food_description
+        name: Food / drink
+        icon: mdi:food
+      - entity: input_select.food_type
+        name: Meal
+        icon: mdi:food-fork-drink
+      - entity: input_select.alcohol_type
+        name: Alcohol
+        icon: mdi:glass-cocktail
+      - entity: input_text.food_notes
+        name: Notes
+        icon: mdi:note-text
+  - type: conditional
+    conditions:
+      - condition: state
+        entity: input_select.alcohol_type
+        state_not: None
+    card:
+      type: entities
+      entities:
+        - entity: input_number.alcohol_volume
+          name: Volume
+          icon: mdi:cup
+        - entity: input_number.alcohol_abv
+          name: ABV
+          icon: mdi:percent
+  - type: button
+    name: Log to Nightscout
+    icon: mdi:cloud-upload
+    show_state: false
+    tap_action:
+      action: perform-action
+      perform_action: script.log_food_to_nightscout
+```
+
+Reload REST commands and scripts (or restart Home Assistant) after saving the
+configuration. Enter a food description, select the meal and optional alcohol
+details, add notes, then tap **Log to Nightscout**. The script posts the
+`FOODLOG` note and resets the form. Confirm the new Note treatment appears in
+Nightscout before relying on the setup.
+
+## Optional meal intelligence preprocessing
+
+The add-on can preprocess recorded FOODLOG meals into a separate MongoDB database
+on the existing MongoDB server. Set `intelligence_mongodb_url` to that server's
+MongoDB connection URI, using a MongoDB account permitted to write only to the
+derived database, and leave `intelligence_database` as
+`nightscout_intelligence` (it must not be `nightscout`). The service reads source
+records only through the configured Nightscout API token and never writes to the
+Nightscout database. If the URI is empty, all current MCP tools work as before
+and intelligence tools are not registered.
+
+Processing scans a rolling 30-day initial window, then uses an incremental checkpoint with a six-hour overlap so pending episodes can complete. The pre/post window, CGM-gap cutoff, and glucose thresholds are configurable in the add-on options. If MongoDB is unavailable during startup, existing raw Nightscout tools remain available; restart the add-on after MongoDB is restored to enable intelligence tools. `npm run meal-reprocess -- 365` forces a full reprocess for the requested number of days. Processing is idempotent. It creates `source_events`, `food_entities`, `food_aliases`, `meals`,
+`meal_episodes`, `food_statistics`, `processing_state`, and `processing_errors`
+collections with schema/processor metadata and lookup indexes. Classification
+is deterministic and uses no external LLM. Food text and available glucose
+outcomes are kept as separate inputs; the classifier sees only the food text.
+
+To backfill or reprocess a larger historical window, run `npm run meal-reprocess
+-- 365` in the add-on image/maintenance environment after configuring MongoDB;
+the number is days (1–3650). A rerun overwrites derived records safely. Available
+intelligence MCP tools include `search_foods`, `get_recent_meals`,
+`get_meal_episode`, `get_food_history`, and `find_similar_meals`. These return
+historical evidence only and do not provide insulin dose recommendations.
+
 This is a separate add-on in `mwinterstorm/ha_addons`. It reads your existing
 Nightscout over HTTP; it does not need MongoDB credentials, a Home Assistant token,
 or an OpenAI API key. It supports amd64 and aarch64.

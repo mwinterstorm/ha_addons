@@ -59,6 +59,11 @@ export function glucose(row, config, now = Date.now()) {
   };
 }
 export const treatment = row => pick(row, ['_id', 'created_at', 'timestamp', 'eventType', 'carbs', 'insulin', 'protein', 'fat', 'notes', 'enteredBy', 'duration', 'absolute', 'percent', 'rate', 'glucose', 'glucoseType', 'units']);
+export const timestampMs = row => {
+  const value = row?.created_at ?? row?.timestamp ?? row?.date;
+  const parsed = typeof value === 'number' ? value : Date.parse(value);
+  return Number.isFinite(parsed) ? parsed : null;
+};
 export function deviceStatus(row) {
   const out = pick(row, ['_id', 'created_at', 'date']);
   if (row.uploader) out.uploader = pick(row.uploader, ['battery', 'batteryVoltage']);

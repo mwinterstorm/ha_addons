@@ -237,3 +237,43 @@ test('oversized upstream and request bodies are rejected without returning their
   assert.equal(oversized.status, 413);
   assert.deepEqual(await oversized.json(), { error: 'Invalid request' });
 });
+
+import { parseFoodlog, classifyFood, splitFoodItems, buildEpisode } from '../server/meal-intelligence.js';
+
+test('FOODLOG parser uses actual Nightscout note fields and deterministic food normalization', () => {
+  const meal=parseFoodlog({_id:'food1',created_at:'2026-10-01T07:00:00Z',eventType:'Note',notes:'FOODLOG | description:large ham & cheese croissant | meal:Breakfast | alcohol:None',enteredBy:'Foodlog',protein:20,fat:12});
+  assert.equal(meal.raw_description,'large ham & cheese croissant');
+  assert.equal(meal.meal_type,'Breakfast');
+  assert.equal(meal.alcohol,'None');
+  assert.equal(classifyFood('large ham cheese croissant').canonical_name,'ham cheese croissant');
+  assert.equal(classifyFood(meal.raw_description).canonical_name,'ham cheese croissant');
+  assert.deepEqual(splitFoodItems('sushi and inari, chicken skewers'),['sushi','inari','chicken skewers']);
+  assert.equal(parseFoodlog({_id:'x',created_at:'bad',notes:'FOODLOG | description:food'}),null);
+});
+
+test('meal episodes preserve gaps, avoid long-gap AUC interpolation and surface confounders', () => {
+  const t=Date.parse('2026-10-01T07:00:00Z');
+  const meal={_id:'meal1',timestamp:new Date(t),raw_description:'toast',alcohol:'Wine',reported_carbs_g:40};
+  const entries=[];
+  for(let minute=-30;minute<=120;minute+=5){if(minute>=60&&minute<85)continue;entries.push({date:t+minute*60000,sgv:108+(minute>=0&&minute<=60?minute:0)});}
+  const treatments=[{_id:'bolus',created_at:new Date(t-10*60000).toISOString(),eventType:'Meal Bolus',insulin:3},{_id:'carb2',created_at:new Date(t+90*60000).toISOString(),carbs:15}];
+  const episode=buildEpisode(meal,treatments,entries,{now:t+400*60000});
+  assert.equal(episode.baseline.glucose_mmol_l,6);
+  assert.equal(episode.insulin.boluses[0].minute,-10);
+  assert.ok(episode.confounders.flags.includes('additional_carbs'));
+  assert.ok(episode.confounders.flags.includes('alcohol_recorded'));
+  assert.ok(episode.confounders.flags.includes('cgm_gaps'));
+  assert.equal(episode.quality.status,'complete');
+  assert.ok(episode.response.peak_excursion_mmol_l>0);
+});
+
+test('intelligence MCP tools are added read-only without replacing the existing raw tools', async t => {
+  const {url}=await running(t,validateConfig(base),{intelligenceStore:{db:{}}});
+  const client=new Client({name:'intelligence-test',version:'1'});
+  await client.connect(new StreamableHTTPClientTransport(new URL(url+'/mcp'),{requestInit:{headers:{Authorization:`Bearer ${bearer}`}}}));
+  t.after(()=>client.close());
+  const {tools}=await client.listTools();
+  assert.equal(tools.length,15);
+  for(const name of ['get_current_glucose','get_glucose_history','get_treatments','search_foods','get_food_history','get_food_response','get_meal_episode','find_similar_meals','compare_meals','get_recent_meals'])assert.ok(tools.some(tool=>tool.name===name),name);
+  for(const tool of tools)assert.equal(tool.annotations.readOnlyHint,true);
+});

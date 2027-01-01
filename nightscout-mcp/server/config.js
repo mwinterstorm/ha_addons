@@ -5,6 +5,15 @@ const secret = z.string().min(32).max(512);
 const schema = z.object({
   nightscout_url: z.string().url(),
   nightscout_token: z.string().min(1).max(512),
+  intelligence_mongodb_url: z.string().default(''),
+  intelligence_database: z.string().default('nightscout_intelligence'),
+  intelligence_poll_minutes: z.number().int().min(5).max(1440).default(15),
+  intelligence_pre_minutes: z.number().int().min(30).max(240).default(90),
+  intelligence_post_minutes: z.number().int().min(120).max(720).default(360),
+  intelligence_cgm_gap_minutes: z.number().int().min(5).max(30).default(15),
+  intelligence_high_threshold_mmol_l: z.number().min(7).max(20).default(10),
+  intelligence_severe_high_mmol_l: z.number().min(10).max(30).default(13.9),
+  intelligence_low_threshold_mmol_l: z.number().min(2).max(5).default(3.9),
   auth_mode: z.enum(['oauth', 'bearer']).default('oauth'),
   public_url: z.string().default(''),
   owner_password: z.string().default(''),
@@ -22,6 +31,13 @@ export function validateConfig(input) {
   if (!['http:', 'https:'].includes(ns.protocol) || ns.username || ns.password || ns.search || ns.hash)
     throw new Error('nightscout_url must be an HTTP(S) base URL without credentials, query or fragment');
   c.nightscout_url = ns.href.replace(/\/$/, '');
+  if (c.intelligence_mongodb_url) {
+    const mongo = new URL(c.intelligence_mongodb_url);
+    if (!['mongodb:', 'mongodb+srv:'].includes(mongo.protocol)) throw new Error('intelligence_mongodb_url must use MongoDB protocol');
+    if (!/^[a-zA-Z0-9_-]{1,63}$/.test(c.intelligence_database) || c.intelligence_database === 'nightscout') throw new Error('intelligence_database must be a separate valid database name');
+  }
+  if (c.intelligence_severe_high_mmol_l <= c.intelligence_high_threshold_mmol_l || c.intelligence_low_threshold_mmol_l >= c.intelligence_high_threshold_mmol_l)
+    throw new Error('Meal glucose thresholds must be ordered low < high < severe high');
   if (c.public_url) {
     const u = new URL(c.public_url);
     if (u.protocol !== 'https:' || u.username || u.password || u.search || u.hash || u.pathname !== '/')

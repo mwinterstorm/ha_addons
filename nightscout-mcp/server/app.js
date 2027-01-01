@@ -14,7 +14,7 @@ function budget(max, windowMs) {
     next();
   };
 }
-export function createApp(config, { dataDir, fetcher } = {}) {
+export function createApp(config, { dataDir, fetcher, intelligenceStore = null } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', false);
@@ -90,7 +90,7 @@ export function createApp(config, { dataDir, fetcher } = {}) {
   });
   const ns = new Nightscout(config, fetcher);
   app.post('/mcp', async (req, res) => {
-    const server = createMcp(config, ns);
+    const server = createMcp(config, ns, intelligenceStore);
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => { void transport.close().catch(() => { }); void server.close().catch(() => { }); });
     try { await server.connect(transport); await transport.handleRequest(req, res, req.body); }
