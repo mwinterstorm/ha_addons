@@ -1,4 +1,4 @@
-"""Fail closed if the upstream source differs from the reviewed v3.0.0 file."""
+"""Fail closed if the upstream source differs from the reviewed v3.0.4 file."""
 import ast
 import hashlib
 from pathlib import Path
@@ -17,17 +17,16 @@ def apply(target):
     tree, new_tree = ast.parse(source), ast.parse(replacement)
     old_class = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'NightscoutApi')
     new_class = next(n for n in new_tree.body if isinstance(n, ast.ClassDef))
-    old_nodes = {n.name: n for n in [*tree.body, *old_class.body] if isinstance(n, ast.FunctionDef)}
+    old_nodes = {n.name: n for n in old_class.body if isinstance(n, ast.FunctionDef)}
     changes = []
-    for node in [new_tree.body[0], *new_class.body]:
+    for node in new_class.body:
         if node.name == '_last_uploaded':
             continue
         old = old_nodes[node.name]
         code = ast.get_source_segment(replacement, node)
-        if node.name != 'time_range':
-            # get_source_segment omits indentation only on the first line.
-            code = textwrap.dedent('    ' + code)
-            code = textwrap.indent(code, '\t')
+        # get_source_segment omits indentation only on the first line.
+        code = textwrap.dedent('    ' + code)
+        code = textwrap.indent(code, '\t')
         changes.append((old.lineno - 1, old.end_lineno, code + '\n'))
     helper = next(n for n in new_class.body if n.name == '_last_uploaded')
     code = textwrap.dedent('    ' + ast.get_source_segment(replacement, helper))

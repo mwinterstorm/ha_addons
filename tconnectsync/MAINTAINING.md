@@ -1,20 +1,20 @@
 # Maintenance
 
-The app builds pinned upstream v3.0.0 source with a narrow date-query patch on a pinned Python 3.11 Debian
+The app builds pinned upstream v3.0.4 source with a narrow history lookup patch on a pinned Python 3.11 Debian
 base. This supports native amd64/aarch64 without depending on the single-manifest
 upstream release image. Native dependency wheels are required, so unsupported
 platform/dependency combinations fail the build instead of compiling unexpectedly.
 
-`requirements.txt` is generated from v3.0.0's `Pipfile.lock` default section,
+`requirements.txt` is generated from v3.0.4's `Pipfile.lock` default section,
 omitting its local `tconnectsync` entry. All external dependencies retain upstream
 versions, environment markers and SHA-256 hashes. Source is executed directly,
 like upstream's Docker entrypoint; package-metadata `--version` can therefore show
-UNKNOWN while the HA app version and source archive are pinned to 3.0.0.
+UNKNOWN while the HA app version and source archive are pinned to 3.0.4.
 
 For updates, check GitHub's latest stable release, review its API/auth changes,
 then update the Dockerfile source tag/checksum, base tag/digest as needed, exported
 requirements, config version and changelog. Review upstream CLI options and cache
-paths. Keep master-only options out of a stable release wrapper. In v3.0.0,
+paths. Keep master-only options out of a stable release wrapper. In v3.0.4,
 CACHE_CREDENTIALS is mistakenly also used to read a cache path: this wrapper leaves
 it unset and configures HOME instead, preserving the upstream default behavior.
 
@@ -46,16 +46,16 @@ is needed because the Dockerfile names an explicit multi-platform base.
 The upstream software is MIT licensed; its LICENSE.md is retained in the source
 inside the image. This wrapper is MIT licensed as well.
 
-## Nightscout compatibility patch (3.0.0-2)
+## Nightscout compatibility patch
 
 `patches/apply.py` validates the exact upstream nightscout.py SHA-256, then replaces
-four history lookup methods and the shared date encoder using AST source locations.
+four history lookup methods using AST source locations. Upstream v3.0.4 now
+encodes ISO timestamps correctly and removes the space-separated fallback.
 `queries.py` is the reviewable replacement code. Empty successful arrays return
 None after one request. HTTP errors and malformed responses raise; they must not
-be mistaken for missing historical records. The old space-separated date fallback
-is removed. This corrects the malformed date documented in the user's HAOS logs.
+be mistaken for missing historical records. Reads time out after 30 seconds.
 
-To run all regression tests, extract unmodified v3.0.0 source, install the locked
+To run all regression tests, extract unmodified v3.0.4 source, install the locked
 requirements into a virtual environment, and run:
 
 ```sh

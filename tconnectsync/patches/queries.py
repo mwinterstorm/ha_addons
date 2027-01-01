@@ -1,14 +1,4 @@
 # Replacement definitions applied to the pinned upstream module at image build.
-def time_range(field_name, start_time, end_time, t_to_space=False):
-    # Retain the signature, but never generate the legacy space-separated format.
-    params = {}
-    if start_time is not None:
-        params[f'find[{field_name}][$gte]'] = format_datetime(start_time)
-    if end_time is not None:
-        params[f'find[{field_name}][$lte]'] = format_datetime(end_time)
-    return '&' + urllib.parse.urlencode(params) if params else ''
-
-
 class QueryFix:
     def _last_uploaded(self, endpoint, filters, date_field, time_start, time_end):
         params = {'count': 1, **filters, 'ts': str(time.time())}

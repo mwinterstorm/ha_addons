@@ -1,4 +1,19 @@
-# Validation — 16 September 2026
+# Validation
+
+## 3.0.4-1 — 1 January 2027
+
+Built the amd64 and arm64 images with the pinned archive and hash-verified
+dependencies. On both images, `pip check`, all 10 add-on tests and 149
+upstream tests passed. The upstream tests cover pump log requests, Nightscout
+history, EU login, basal, bolus, device status, polling and mocked end-to-end
+sync. Run the EU integration tests separately from the polling tests to avoid
+shared module state. The upstream fixtures use America/New_York.
+
+With Pacific/Auckland, 22 pump log and EU integration tests passed on both
+images. Separate checks verified UTC conversion for NZDT and NZST. All tests
+ran with container networking disabled.
+
+## 3.0.0-1 — 16 September 2026
 
 Passed:
 

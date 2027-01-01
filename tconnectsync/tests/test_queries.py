@@ -1,4 +1,4 @@
-"""Set TCONNECT_UPSTREAM to an extracted, unmodified v3.0.0 source tree."""
+"""Set TCONNECT_UPSTREAM to an extracted, unmodified v3.0.4 source tree."""
 import importlib.util
 import os
 from pathlib import Path

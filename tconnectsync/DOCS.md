@@ -49,7 +49,9 @@ account-specific challenges are not handled by this wrapper.
 - **CGM**: opt-in. Do not enable alongside another uploader of the same CGM readings.
   Upstream warns these readings can lag by more than 30 minutes; retain your direct
   CGM feed for timely readings.
-- **IOB**, **PUMP_EVENTS_BASAL_SUSPENSION**, **CGM_ALERTS**, **DEVICE_STATUS**: available
+- **IOB**: accepted for compatibility. The v3.0.4 Tandem Source sync has no
+  pump IOB uploader. Device status reports battery information.
+- **PUMP_EVENTS_BASAL_SUSPENSION**, **CGM_ALERTS**, **DEVICE_STATUS**: available
   upstream feature switches; behavior and record availability depend on pump data.
 
 Run only one tconnectsync instance against the same Nightscout records. The program
@@ -100,6 +102,8 @@ No reset/delete action is exposed by this wrapper.
 - **Nightscout errors:** verify the actual add-on Hostname, port, secret and selected
   features. Your Git repository changes the DNS prefix from `local-` to a hash.
 - **Wrong timestamps:** verify the pump timezone and clock, not just HA's timezone.
+- **HTTP 400 with an unrecognized `eventIds` key:** update to 3.0.4-1 or later.
+  The Tandem pump-logs endpoint now uses `eventCodes`.
 - **HTTP 404 from Tandem:** version 3.0.0 addresses the June 2026 API change; a new
   upstream change can break this unofficial integration again.
 

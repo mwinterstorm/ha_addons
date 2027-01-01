@@ -66,7 +66,7 @@ def configuration(options):
         'AUTOUPDATE_DEFAULT_SLEEP_SECONDS': str(interval),
         'AUTOUPDATE_USE_FIXED_SLEEP': 'true',
     }
-    # Do not set CACHE_CREDENTIALS: v3.0.0 erroneously uses that same variable
+    # Do not set CACHE_CREDENTIALS: v3.0.4 erroneously uses that same variable
     # for both the boolean and cache path. HOME supplies the correct default path.
     if serial:
         env['PUMP_SERIAL_NUMBER'] = serial
